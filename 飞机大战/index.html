@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>CYBER STRIKE - 赛博战机</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+
+    <div id="orientation-hint" class="orientation-hint">
+      <div class="orientation-content">
+        <div class="orientation-icon">↻</div>
+        <p class="orientation-text">请竖屏游玩以获得最佳体验</p>
+      </div>
+    </div>
+
+    <div id="glitch-overlay" class="glitch-overlay"></div>
+    <div id="scanline-overlay" class="scanline-overlay"></div>
+    <div id="vignette-overlay" class="vignette-overlay"></div>
+
+    <div id="ui-layer">
+
+      <div id="main-menu" class="menu-screen">
+        <div class="menu-content">
+          <h1 class="game-title glitch-text" data-text="CYBER STRIKE">CYBER STRIKE</h1>
+          <p class="game-subtitle">赛 博 战 机</p>
+
+          <div class="menu-buttons">
+            <button class="cyber-btn primary" data-mode="story">
+              <span class="btn-icon">▶</span>
+              <span class="btn-text">剧情闯关</span>
+            </button>
+            <button class="cyber-btn" data-mode="endless">
+              <span class="btn-icon">∞</span>
+              <span class="btn-text">无尽模式</span>
+            </button>
+            <button class="cyber-btn" data-mode="bullet">
+              <span class="btn-icon">◎</span>
+              <span class="btn-text">弹幕挑战</span>
+            </button>
+            <button class="cyber-btn" data-mode="bossrush">
+              <span class="btn-icon">☠</span>
+              <span class="btn-text">Boss Rush</span>
+            </button>
+          </div>
+
+          <div class="ship-selector">
+            <button class="ship-arrow" id="ship-prev">‹</button>
+            <div class="ship-preview">
+              <canvas id="ship-preview-canvas" width="120" height="120"></canvas>
+              <div class="ship-info">
+                <div class="ship-name" id="ship-name">幻影-01</div>
+                <div class="ship-stats">
+                  <div class="stat-row">
+                    <span class="stat-label">攻击</span>
+                    <div class="stat-bar"><div class="stat-fill" id="stat-attack"></div></div>
+                  </div>
+                  <div class="stat-row">
+                    <span class="stat-label">速度</span>
+                    <div class="stat-bar"><div class="stat-fill" id="stat-speed"></div></div>
+                  </div>
+                  <div class="stat-row">
+                    <span class="stat-label">生命</span>
+                    <div class="stat-bar"><div class="stat-fill" id="stat-hp"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <button class="ship-arrow" id="ship-next">›</button>
+          </div>
+
+          <div class="menu-bottom">
+            <button class="cyber-btn small" id="btn-upgrade">
+              <span class="btn-icon">⚡</span>
+              <span class="btn-text">永久升级</span>
+            </button>
+            <button class="cyber-btn small" id="btn-settings">
+              <span class="btn-icon">⚙</span>
+              <span class="btn-text">设置</span>
+            </button>
+          </div>
+
+          <div class="high-score">
+            <span class="hs-label">最高分</span>
+            <span class="hs-value glitch-number" id="high-score">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="game-hud" class="hidden">
+        <div class="hud-top-left">
+          <div class="hp-bar-container">
+            <div class="hp-bar-bg">
+              <div class="hp-bar-fill" id="hp-bar"></div>
+              <div class="hp-bar-shine"></div>
+            </div>
+            <span class="hp-text" id="hp-text">100/100</span>
+          </div>
+          <div class="shield-indicator" id="shield-indicator">
+            <span class="shield-icon">⛨</span>
+            <span class="shield-count" id="shield-count">0</span>
+          </div>
+          <div class="weapon-level">
+            <span class="wl-label">LV</span>
+            <div class="wl-dots">
+              <span class="wl-dot active"></span>
+              <span class="wl-dot"></span>
+              <span class="wl-dot"></span>
+              <span class="wl-dot"></span>
+              <span class="wl-dot"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-top-right">
+          <div class="score-display">
+            <span class="score-label">SCORE</span>
+            <span class="score-value" id="score-value">0</span>
+          </div>
+          <div class="coin-display">
+            <span class="coin-icon">◆</span>
+            <span class="coin-value" id="coin-value">0</span>
+          </div>
+          <div class="wave-display">
+            <span class="wave-label">WAVE</span>
+            <span class="wave-value" id="wave-value">1</span>
+          </div>
+        </div>
+
+        <div class="hud-boss-bar hidden" id="boss-bar">
+          <div class="boss-name glitch-text" id="boss-name">BOSS</div>
+          <div class="boss-hp-bg">
+            <div class="boss-hp-fill" id="boss-hp-fill"></div>
+          </div>
+          <div class="boss-phase-indicator">
+            <span class="phase-dot active"></span>
+            <span class="phase-dot active"></span>
+            <span class="phase-dot"></span>
+            <span class="phase-dot"></span>
+          </div>
+        </div>
+
+        <div class="hud-bottom-left">
+          <button class="ultimate-btn" id="ultimate-btn">
+            <span class="ultimate-icon">✦</span>
+            <span class="ultimate-text">大招</span>
+            <div class="ultimate-cooldown" id="ultimate-cooldown"></div>
+          </button>
+          <div class="bomb-count">
+            <span class="bomb-icon">💣</span>
+            <span class="bomb-value" id="bomb-value">3</span>
+          </div>
+        </div>
+
+        <div class="hud-bottom-right">
+          <button class="pause-btn" id="pause-btn">⏸</button>
+        </div>
+      </div>
+
+      <div id="pause-menu" class="menu-screen hidden">
+        <div class="menu-panel">
+          <h2 class="panel-title glitch-text" data-text="PAUSED">PAUSED</h2>
+          <div class="panel-buttons">
+            <button class="cyber-btn primary" id="btn-resume">
+              <span class="btn-icon">▶</span>
+              <span class="btn-text">继续游戏</span>
+            </button>
+            <button class="cyber-btn" id="btn-restart">
+              <span class="btn-icon">↻</span>
+              <span class="btn-text">重新开始</span>
+            </button>
+            <button class="cyber-btn" id="btn-quit">
+              <span class="btn-icon">✕</span>
+              <span class="btn-text">返回主菜单</span>
+            </button>
+          </div>
+          <div class="settings-section">
+            <h3>设置</h3>
+            <div class="setting-row">
+              <span>音效</span>
+              <label class="toggle">
+                <input type="checkbox" id="toggle-sound" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="setting-row">
+              <span>画质</span>
+              <select id="quality-select" class="cyber-select">
+                <option value="high">高</option>
+                <option value="medium" selected>中</option>
+                <option value="low">低</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="game-over" class="menu-screen hidden">
+        <div class="menu-panel">
+          <h2 class="panel-title glitch-text" data-text="GAME OVER">GAME OVER</h2>
+          <div class="result-stats">
+            <div class="result-row">
+              <span class="result-label">本局得分</span>
+              <span class="result-value" id="final-score">0</span>
+            </div>
+            <div class="result-row">
+              <span class="result-label">最高纪录</span>
+              <span class="result-value" id="final-highscore">0</span>
+            </div>
+            <div class="result-row">
+              <span class="result-label">获得金币</span>
+              <span class="result-value coin" id="final-coins">0</span>
+            </div>
+            <div class="result-row">
+              <span class="result-label">击杀数</span>
+              <span class="result-value" id="final-kills">0</span>
+            </div>
+            <div class="result-row">
+              <span class="result-label">存活时间</span>
+              <span class="result-value" id="final-time">00:00</span>
+            </div>
+          </div>
+          <div class="new-record hidden" id="new-record">
+            <span class="record-text glitch-text" data-text="NEW RECORD!">NEW RECORD!</span>
+          </div>
+          <div class="panel-buttons">
+            <button class="cyber-btn primary" id="btn-retry">
+              <span class="btn-icon">↻</span>
+              <span class="btn-text">再来一局</span>
+            </button>
+            <button class="cyber-btn" id="btn-menu">
+              <span class="btn-icon">⌂</span>
+              <span class="btn-text">返回主菜单</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="upgrade-menu" class="menu-screen hidden">
+        <div class="menu-panel wide">
+          <h2 class="panel-title glitch-text" data-text="UPGRADE">UPGRADE</h2>
+          <div class="upgrade-coins">
+            <span>金币：</span>
+            <span class="coin-value" id="upgrade-coins">0</span>
+          </div>
+          <div class="upgrade-grid">
+            <div class="upgrade-card" data-type="attack">
+              <div class="upgrade-icon">⚔</div>
+              <div class="upgrade-name">攻击强化</div>
+              <div class="upgrade-desc">基础攻击 +5%</div>
+              <div class="upgrade-level">等级: <span id="lvl-attack">0</span></div>
+              <button class="cyber-btn small upgrade-btn">
+                <span class="btn-text">升级</span>
+                <span class="upgrade-cost">100 ◆</span>
+              </button>
+            </div>
+            <div class="upgrade-card" data-type="hp">
+              <div class="upgrade-icon">❤</div>
+              <div class="upgrade-name">生命强化</div>
+              <div class="upgrade-desc">最大生命 +10</div>
+              <div class="upgrade-level">等级: <span id="lvl-hp">0</span></div>
+              <button class="cyber-btn small upgrade-btn">
+                <span class="btn-text">升级</span>
+                <span class="upgrade-cost">100 ◆</span>
+              </button>
+            </div>
+            <div class="upgrade-card" data-type="speed">
+              <div class="upgrade-icon">⚡</div>
+              <div class="upgrade-name">速度强化</div>
+              <div class="upgrade-desc">移动速度 +3%</div>
+              <div class="upgrade-level">等级: <span id="lvl-speed">0</span></div>
+              <button class="cyber-btn small upgrade-btn">
+                <span class="btn-text">升级</span>
+                <span class="upgrade-cost">100 ◆</span>
+              </button>
+            </div>
+            <div class="upgrade-card" data-type="coin">
+              <div class="upgrade-icon">◆</div>
+              <div class="upgrade-name">金币强化</div>
+              <div class="upgrade-desc">金币获取 +10%</div>
+              <div class="upgrade-level">等级: <span id="lvl-coin">0</span></div>
+              <button class="cyber-btn small upgrade-btn">
+                <span class="btn-text">升级</span>
+                <span class="upgrade-cost">100 ◆</span>
+              </button>
+            </div>
+          </div>
+          <button class="cyber-btn" id="btn-upgrade-back">
+            <span class="btn-icon">←</span>
+            <span class="btn-text">返回</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="warning-text" class="warning-text hidden">
+        <span class="warning-glitch glitch-text" data-text="WARNING">WARNING</span>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/neon.js"></script>
+  <script src="js/particle.js"></script>
+  <script src="js/bullet.js"></script>
+  <script src="js/powerup.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/glitch.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/collision.js"></script>
+  <script src="js/wave.js"></script>
+  <script src="js/achievements.js"></script>
+  <script src="js/leaderboard.js"></script>
+  <script src="js/story.js?v=2"></script>
+  <script src="js/player.js"></script>
+  <script src="js/enemy.js"></script>
+  <script src="js/boss.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js?v=2"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

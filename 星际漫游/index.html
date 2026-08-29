@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cosmic Supernova — 星际漫游 · Gesture Controlled</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #fff;
+  }
+  #webgl-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 1;
+  }
+  #webcam-video {
+    position: fixed;
+    top: 0; left: 0;
+    width: 0; height: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* ============ HUD ============ */
+  .hud {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 10;
+    pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+
+  /* Corner brackets */
+  .corner { position: absolute; width: 40px; height: 40px; border: 1px solid rgba(255, 180, 80, 0.6); }
+  .corner.tl { top: 20px; left: 20px; border-right: none; border-bottom: none; }
+  .corner.tr { top: 20px; right: 20px; border-left: none; border-bottom: none; }
+  .corner.bl { bottom: 20px; left: 20px; border-right: none; border-top: none; }
+  .corner.br { bottom: 20px; right: 20px; border-left: none; border-top: none; }
+
+  .grid-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background-image:
+      linear-gradient(rgba(255, 180, 80, 0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 180, 80, 0.025) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+  .scanlines {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: repeating-linear-gradient(0deg,
+      rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px,
+      transparent 1px, transparent 3px);
+    animation: scanlineMove 8s linear infinite;
+  }
+  @keyframes scanlineMove { 0% { background-position: 0 0; } 100% { background-position: 0 100px; } }
+  .vignette {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.55) 100%);
+  }
+
+  .hud-top-left { position: absolute; top: 30px; left: 80px; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,180,80,0.8); }
+  .hud-top-left .title { font-size: 14px; font-weight: bold; color: rgba(255,200,100,1); margin-bottom: 4px; letter-spacing: 4px; }
+  .hud-top-left .subtitle { font-size: 10px; color: rgba(255,180,80,0.5); }
+
+  .hud-top-right { position: absolute; top: 30px; right: 80px; text-align: right; font-size: 10px; letter-spacing: 1.5px; color: rgba(255,180,80,0.7); }
+  .hud-top-right .stat { margin-bottom: 3px; }
+  .hud-top-right .val { color: rgba(255,220,140,1); }
+
+  .status-panel {
+    position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+    padding: 10px 30px; border: 1px solid rgba(255,180,80,0.4);
+    font-size: 11px; letter-spacing: 3px; text-transform: uppercase;
+    color: rgba(255,180,80,0.6); background: rgba(0,0,0,0.3); backdrop-filter: blur(4px);
+    white-space: nowrap;
+  }
+  .status-panel .dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: rgba(255,80,80,0.8); margin-right: 10px; vertical-align: middle;
+    animation: blink 1.5s ease-in-out infinite;
+  }
+  .status-panel.active .dot { background: rgba(80,255,120,0.9); box-shadow: 0 0 10px rgba(80,255,120,0.8); }
+  .status-panel.active { border-color: rgba(80,255,120,0.6); color: rgba(120,255,160,0.9); }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  .gesture-hint {
+    position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%);
+    font-size: 10px; letter-spacing: 2px; color: rgba(255,180,80,0.45);
+    text-transform: uppercase; text-align: center; transition: opacity 0.5s ease; max-width: 92vw;
+  }
+  .gesture-hint .row { display: inline-block; margin: 0 10px 4px 0; }
+  .gesture-hint .key { color: rgba(255,200,100,0.75); margin-right: 8px; }
+
+  /* BGM / 音效按钮 */
+  #audioBar {
+    position: fixed; right: 24px; bottom: 26px; z-index: 20; pointer-events: auto;
+    display: flex; flex-direction: column; gap: 8px; align-items: flex-end;
+  }
+  .btn-audio {
+    pointer-events: auto; cursor: pointer; border: 1px solid rgba(255,180,80,0.4);
+    background: rgba(0,0,0,0.45); backdrop-filter: blur(4px); color: rgba(255,200,100,0.85);
+    font-family: 'Courier New', monospace; font-size: 11px; letter-spacing: 2px;
+    text-transform: uppercase; padding: 9px 16px; border-radius: 999px; transition: all 0.25s;
+  }
+  .btn-audio:hover { background: rgba(255,180,80,0.2); border-color: rgba(255,200,100,0.8); }
+  .btn-audio.on { background: rgba(255,180,80,0.25); border-color: rgba(120,255,160,0.6); color: rgba(120,255,160,0.95); box-shadow: 0 0 14px rgba(120,255,160,0.25); }
+  #eqBar { display: none; gap: 3px; height: 22px; align-items: flex-end; }
+  #eqBar span { width: 3px; background: rgba(255,180,80,0.7); border-radius: 2px; animation: eqPulse 1s ease-in-out infinite; }
+  #eqBar.on { display: flex; }
+  @keyframes eqPulse { 0%,100% { height: 4px; } 50% { height: 22px; } }
+
+  /* 音效名显示 */
+  #sfxName {
+    position: fixed; left: 50%; top: 18%; transform: translate(-50%,0);
+    z-index: 15; font-size: 20px; font-weight: bold; letter-spacing: 6px; color: rgba(255,220,140,0.9);
+    text-transform: uppercase; opacity: 0; transition: opacity 0.25s; text-shadow: 0 0 18px rgba(255,180,80,0.8); pointer-events: none;
+  }
+  #sfxName.show { opacity: 1; }
+
+  #loading {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: radial-gradient(ellipse at center, #0a0a24 0%, #000 70%);
+    z-index: 100; display: flex; align-items: center; justify-content: center; flex-direction: column;
+    transition: opacity 1s ease;
+  }
+  #loading .text { font-size: 14px; letter-spacing: 6px; color: rgba(255,180,80,0.8); text-transform: uppercase; margin-bottom: 20px; }
+  #loading .bar { width: 200px; height: 2px; background: rgba(255,180,80,0.2); overflow: hidden; }
+  #loading .fill { width: 0%; height: 100%; background: rgba(255,180,80,0.9); transition: width 0.3s ease; }
+  #loading .hint { margin-top: 18px; font-size: 10px; letter-spacing: 2px; color: rgba(255,180,80,0.4); }
+</style>
+</head>
+<body>
+
+<canvas id="webgl-canvas"></canvas>
+<video id="webcam-video" autoplay playsinline muted></video>
+
+<div class="hud" id="hud">
+  <div class="grid-overlay"></div>
+  <div class="scanlines"></div>
+  <div class="vignette"></div>
+  <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+
+  <div class="hud-top-left">
+    <div class="title">SUPERNOVA // VOYAGER</div>
+    <div class="subtitle">INTERSTELLAR CLASS · QUALITY <span id="qval">—</span></div>
+  </div>
+
+  <div class="hud-top-right">
+    <div class="stat">DISTANCE: <span class="val" id="dist-val">—</span></div>
+    <div class="stat">LEFT: <span class="val" id="gesture-l">—</span></div>
+    <div class="stat">RIGHT: <span class="val" id="gesture-r">—</span></div>
+    <div class="stat">FPS: <span class="val" id="fps-val">—</span></div>
+  </div>
+
+  <div class="status-panel" id="status-panel">
+    <span class="dot"></span>
+    <span id="status-text">SCANNING FOR BIO-SIGNAL…</span>
+  </div>
+
+  <div class="gesture-hint">
+    <div class="row"><span class="key">✋ 双掌张开</span> 星球绽放</div>
+    <div class="row"><span class="key">✊ 双拳</span> 引力聚能</div>
+    <div class="row"><span class="key">✌️ 比耶</span> 光环比速</div>
+    <div class="row"><span class="key">👌 OK</span> 心跳脉动</div>
+    <div class="row"><span class="key">☝️ 单指</span> 色彩跃迁</div>
+    <div class="row"><span class="key">左右移动</span> 环绕视角</div>
+    <div class="row"><span class="key">前推/后拉</span> 推进/返回</div>
+  </div>
+</div>
+
+<div id="sfxName">—</div>
+
+<div id="audioBar">
+  <div id="eqBar"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+  <button class="btn-audio" id="btnQual" title="切换画质(低/中/高)">Q: —</button>
+  <button class="btn-audio" id="btnBgm" title="开启星际穿越风 BGM">♪ BGM OFF</button>
+  <button class="btn-audio" id="btnSfx" title="手势音效开关">SFX ON</button>
+</div>
+
+<div id="loading">
+  <div class="text">INITIALIZING COSMIC SCANNER</div>
+  <div class="bar"><div class="fill" id="load-fill"></div></div>
+  <div class="hint">建议使用 Chrome · 开启摄像头 · 可打开音效</div>
+</div>
+
+<script type="module">
+  import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+  import { HandLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/+esm';
+
+  // ============================================================
+  // CONFIGURATION CONSTANTS
+  // ============================================================
+  // 画质档位:默认中画质(流畅优先),手动按钮可切换;记忆上次选择
+  const CFG = {
+    low:    { PARTICLE_COUNT: 6000, RING_INNER_COUNT: 1200, RING_OUTER_COUNT: 1600, AURA_COUNT: 400, NOISE2: 0, TWINKLE: 0.4, DPR: 1, LITE: true },
+    medium: { PARTICLE_COUNT: 30000, RING_INNER_COUNT: 4500, RING_OUTER_COUNT: 6000, AURA_COUNT: 2500, NOISE2: 0.5, TWINKLE: 0.8, DPR: 1.5 },
+    high:   { PARTICLE_COUNT: 60000, RING_INNER_COUNT: 8000, RING_OUTER_COUNT: 10000, AURA_COUNT: 4000, NOISE2: 1, TWINKLE: 1, DPR: 2 },
+  };
+  const QUALITY = (function () {
+    const saved = localStorage.getItem('particle-qual');
+    if (saved && CFG[saved]) return saved;
+    return 'medium';   // 默认中等画质;可点右下 Q 按钮手动切换(low/high)
+  })();
+  let QUAL = CFG[QUALITY];
+
+  const CONFIG = {
+    PARTICLE_COUNT: QUAL.PARTICLE_COUNT,
+    PLANET_RADIUS: 2.0,
+    PLANET_NOISE_SCALE: 0.15,
+    PLANET_NOISE_AMOUNT: 0.08,
+    PLANET_NOISE2_SCALE: 0.55,     // 第二层高频噪声(让表面更流动)
+    PLANET_NOISE2_AMOUNT: 0.035,
+    PLANET_BREATH_SPEED: 0.3,
+    QUALITY: QUALITY,
+
+    RING_INNER_RADIUS: 3.2,
+    RING_INNER_WIDTH: 0.6,
+    RING_INNER_COUNT: QUAL.RING_INNER_COUNT,
+    RING_INNER_SPEED: 0.15,
+    RING_OUTER_RADIUS: 4.5,
+    RING_OUTER_WIDTH: 0.8,
+    RING_OUTER_COUNT: QUAL.RING_OUTER_COUNT,
+    RING_OUTER_SPEED: 0.06,
+
+    PARTICLE_SIZE_PLANET: 0.018,
+    PARTICLE_SIZE_RING: 0.022,
+    AURA_COUNT: QUAL.AURA_COUNT,              // 大气层粒子壳
+
+    GLOW_STRENGTH: 1.8,
+    GLOW_FALLOFF: 2.5,
+
+    CAMERA_MIN_DIST: 2.8,
+    CAMERA_MAX_DIST: 12.0,
+    CAMERA_START_DIST: 6.0,
+    ROTATION_SENSITIVITY: 2.5,
+    ROTATION_DAMPING: 0.06,
+    ZOOM_SPEED: 2.5,
+    ZOOM_DAMPING: 0.04,
+
+    HAND_SMOOTHING: 0.2,
+    SFX_HOLD_MS: 900,             // 同一手势音效防重复间隔
+
+    BGM_TEMPO_BPM: 70,
+    BGM_VOLUME: 0.5,
+    SFX_VOLUME: 0.85,
+  };
+
+  // ============================================================
+  // STATE
+  // ============================================================
+  const state = {
+    clock: null, scene: null, camera: null, renderer: null,
+    planetPoints: null, planetUniforms: null,
+    ringInnerPoints: null, ringOuterPoints: null,
+    ringInnerUniforms: null, ringOuterUniforms: null,
+    auraPoints: null, auraUniforms: null,   // 大气层壳
+    starField: null, nebula: null, starStreak: null,
+
+    targetYaw: 0, targetPitch: 0, currentYaw: 0, currentPitch: 0, prevYaw: 0,
+    targetDistance: CONFIG.CAMERA_START_DIST, currentDistance: CONFIG.CAMERA_START_DIST,
+
+    // 双手
+    hands: [
+      { detected: false, x: 0, y: 0, z: 0, px: 0, pz: 0, velZ: 0, gesture: 'NONE', fingers: [0,0,0,0,0] },
+      { detected: false, x: 0, y: 0, z: 0, px: 0, pz: 0, velZ: 0, gesture: 'NONE', fingers: [0,0,0,0,0] }
+    ],
+    lastSfx: { name: '', time: 0 },
+
+    // 粒子特效参数(手势驱动,动画中衰减)
+    fx: {
+      burst: 0, implode: 0, spinBoost: 0, pulse: 0,
+      colorShift: 0, ringWave: 0, streakBoost: 0
+    },
+    spinSpeed: 0.05,
+    autoRotateAngle: 0,
+
+    handLandmarker: null, video: null, lastVideoTime: -1,
+    fpsFrames: 0, fpsLastTime: 0,
+  };
+
+  // ============================================================
+  // AUDIO — 星际穿越风格 BGM + 手势音效(Web Audio 合成)
+  // ============================================================
+  const audio = {
+    ctx: null, master: null, bgmBus: null, sfxBus: null, reverb: null,
+    musicOn: false, sfxOn: true,
+    nextNoteTime: 0, chordIdx: 0, droneNodes: null,
+  };
+
+  function initAudio() {
+    if (audio.ctx) { resumeAudio(); return; }
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      audio.ctx = ctx;
+      audio.master = ctx.createGain();
+      audio.master.gain.value = 0.9;
+      audio.master.connect(ctx.destination);
+
+      // 混响(程序化 impulse)
+      audio.reverb = ctx.createConvolver();
+      const ir = createImpulse(3.2, 2.6);
+      audio.reverb.buffer = ir;
+
+      // 两条总线:BGM 少量混响,SFX 足量混响
+      audio.bgmBus = ctx.createGain(); audio.bgmBus.gain.value = CONFIG.BGM_VOLUME;
+      const bgmWet = ctx.createGain(); bgmWet.gain.value = 0.45;
+      const bgmDry = ctx.createGain(); bgmDry.gain.value = 0.55;
+      audio.bgmBus.connect(bgmDry); audio.bgmBus.connect(bgmWet);
+      bgmDry.connect(audio.master); bgmWet.connect(audio.reverb);
+      audio.reverb.connect(audio.master);
+
+      audio.sfxBus = ctx.createGain(); audio.sfxBus.gain.value = CONFIG.SFX_VOLUME;
+      const sfxWet = ctx.createGain(); sfxWet.gain.value = 0.6;
+      const sfxDry = ctx.createGain(); sfxDry.gain.value = 0.4;
+      audio.sfxBus.connect(sfxDry); audio.sfxBus.connect(sfxWet);
+      sfxDry.connect(audio.master); sfxWet.connect(audio.reverb);
+
+      document.getElementById('btnBgm').textContent = '♪ BGM OFF';
+    } catch (e) { console.warn('Audio unavailable', e); }
+  }
+  function resumeAudio() { if (audio.ctx && audio.ctx.state === 'suspended') audio.ctx.resume(); }
+  function createImpulse(seconds, decay) {
+    const rate = audio.ctx.sampleRate, len = Math.floor(rate * seconds);
+    const buf = audio.ctx.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return buf;
+  }
+  function note(freq, t, dur, opts = {}) {
+    const ctx = audio.ctx;
+    const o = ctx.createOscillator();
+    o.type = opts.type || 'triangle';
+    o.frequency.value = freq;
+    if (opts.detune) o.detune.value = opts.detune;
+    const g = ctx.createGain();
+    const peak = opts.vol ?? 0.12;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + (opts.attack ?? 0.008));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(opts.bus || audio.bgmBus);
+    o.start(t); o.stop(t + dur + 0.05);
+    return o;
+  }
+  function noiseBurst(t, dur, opts = {}) {
+    const ctx = audio.ctx;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(opts.vol ?? 0.2, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const f = ctx.createBiquadFilter();
+    f.type = opts.filterType || 'bandpass';
+    f.frequency.value = opts.freq || 1200;
+    f.Q.value = opts.q || 1;
+    src.connect(f); f.connect(g); g.connect(opts.bus || audio.sfxBus);
+    src.start(t); src.stop(t + dur);
+  }
+
+  // ---- 星际穿越风格 BGM:钢琴琶音 + drone + 弦乐 pad ----
+  // 进行:D 大调 i–VI–III–VII (D–Bb–F–C) 有宇宙史诗感;取 Cornfield Chase 动机
+  const BGM_CHORDS = [
+    { root: 146.83, notes: [293.66, 369.99, 440.00, 587.33], pad: [146.83, 220.00, 293.66] },   // D
+    { root: 116.54, notes: [233.08, 293.66, 349.23, 466.16], pad: [116.54, 174.61, 233.08] },   // Bb
+    { root: 130.81, notes: [196.00, 261.63, 329.63, 392.00], pad: [130.81, 196.00, 261.63] },   // C
+    { root: 87.31,  notes: [174.61, 220.00, 261.63, 349.23], pad: [87.31,  130.81, 174.61] },   // F
+  ];
+  function startBGM() {
+    if (!audio.ctx) return;
+    resumeAudio();
+    audio.musicOn = true;
+    document.getElementById('btnBgm').textContent = '♪ BGM ON';
+    document.getElementById('btnBgm').classList.add('on');
+    document.getElementById('eqBar').classList.add('on');
+    if (!audio.droneNodes) buildDrone();
+    audio.nextNoteTime = audio.ctx.currentTime + 0.1;
+    audio.chordIdx = 0;
+    scheduleLoop();
+  }
+  function stopBGM() {
+    audio.musicOn = false;
+    document.getElementById('btnBgm').textContent = '♪ BGM OFF';
+    document.getElementById('btnBgm').classList.remove('on');
+    document.getElementById('eqBar').classList.remove('on');
+  }
+  function buildDrone() {
+    const ctx = audio.ctx;
+    const drone = ctx.createGain(); drone.gain.value = 0.0;
+    drone.connect(audio.bgmBus);
+    const root = ctx.createOscillator(); root.type = 'sawtooth'; root.frequency.value = 43.65; // F1
+    const root2 = ctx.createOscillator(); root2.type = 'sawtooth'; root2.frequency.value = 44.0;
+    root2.detune.value = 7;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; lp.Q.value = 2;
+    root.connect(lp); root2.connect(lp); lp.connect(drone);
+    root.start(); root2.start();
+    // 缓慢起伏(如呼吸)
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.05;
+    const lfoGain = ctx.createGain(); lfoGain.gain.value = 0.05;
+    lfo.connect(lfoGain); lfoGain.connect(drone.gain);
+    lfo.start();
+    drone.gain.setTargetAtTime(0.16, ctx.currentTime, 3);
+    audio.droneNodes = { drone, root };
+  }
+  function scheduleLoop() {
+    if (!audio.musicOn) return;
+    const ctx = audio.ctx;
+    const beatDur = 60 / CONFIG.BGM_TEMPO_BPM;
+    const chordDur = beatDur * 8;               // 每和弦 8 拍,很慢很辽阔
+    while (audio.nextNoteTime < ctx.currentTime + 1.5) {
+      const chord = BGM_CHORDS[audio.chordIdx % BGM_CHORDS.length];
+      const t = audio.nextNoteTime;
+
+      // 低音脉冲(钢琴根音)
+      note(chord.root, t, chordDur * 1.6, { type: 'triangle', vol: 0.16, attack: 0.02 });
+      // 琶音上行(Interstellar 钢琴动机,8 分音符,间隔渐增)
+      const steps = chord.notes.length;
+      for (let i = 0; i < steps; i++) {
+        const nt = t + (i * chordDur) / steps;
+        note(chord.notes[i], nt, chordDur * 0.9, { type: 'triangle', vol: 0.09, attack: 0.01 });
+      }
+      // 弦乐 pad(长音,慢起)
+      chord.pad.forEach(f => note(f, t, chordDur * 2, { type: 'sawtooth', vol: 0.022, attack: chordDur * 0.4 }));
+
+      audio.nextNoteTime += chordDur;
+      audio.chordIdx++;
+    }
+    setTimeout(scheduleLoop, 400);
+  }
+
+  // ---- 手势音效(SFX)----
+  const sfxSynths = {
+    BOTH_PALM: function (t) {
+      // 绽放:上升琶音 + 噪声音爆
+      [220, 330, 440, 587, 880].forEach((f, i) => note(f, t + i * 0.045, 0.5, { type: 'triangle', vol: 0.14, bus: audio.sfxBus }));
+      noiseBurst(t, 0.9, { vol: 0.16, freq: 900, filterType: 'highpass' });
+    },
+    BOTH_FIST: function (t) {
+      // 聚能:低频下滑 thump + 暗潮
+      const o = audio.ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.5);
+      const g = audio.ctx.createGain(); g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      o.connect(g); g.connect(audio.sfxBus); o.start(t); o.stop(t + 0.6);
+      noiseBurst(t, 0.5, { vol: 0.12, freq: 220, filterType: 'lowpass' });
+    },
+    PEACE: function (t) {
+      // 比耶:双音 ping(五度)
+      note(660, t, 0.4, { type: 'sine', vol: 0.16, bus: audio.sfxBus });
+      note(990, t + 0.07, 0.5, { type: 'sine', vol: 0.14, bus: audio.sfxBus });
+    },
+    OK: function (t) {
+      // OK:温暖和弦(大调)
+      [329.63, 415.30, 493.88].forEach((f, i) => note(f, t + i * 0.06, 0.7, { type: 'triangle', vol: 0.11, bus: audio.sfxBus }));
+    },
+    POINT: function (t) {
+      // 单指:激光哔(频率上滑)
+      const o = audio.ctx.createOscillator(); o.type = 'square';
+      o.frequency.setValueAtTime(600, t); o.frequency.exponentialRampToValueAtTime(1400, t + 0.14);
+      const g = audio.ctx.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g); g.connect(audio.sfxBus); o.start(t); o.stop(t + 0.18);
+    },
+    PALM: function (t) {
+      // 单掌张开:whoosh 上滑
+      noiseBurst(t, 0.5, { vol: 0.14, freq: 500, filterType: 'bandpass', q: 1.2 });
+      const o = audio.ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(900, t + 0.4);
+      const g = audio.ctx.createGain(); g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+      o.connect(g); g.connect(audio.sfxBus); o.start(t); o.stop(t + 0.5);
+    },
+    FIST: function (t) {
+      // 单拳:低频 thump
+      const o = audio.ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.25);
+      const g = audio.ctx.createGain(); g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      o.connect(g); g.connect(audio.sfxBus); o.start(t); o.stop(t + 0.32);
+    },
+    CLAP: function (t) {
+      // 拍手:短促 noise 冲击
+      noiseBurst(t, 0.15, { vol: 0.28, freq: 1800, q: 2 });
+      note(120, t, 0.2, { type: 'triangle', vol: 0.15, bus: audio.sfxBus });
+    },
+  };
+  function playSfx(name) {
+    if (!audio.ctx) return;
+    if (!audio.sfxOn) return;
+    const now = performance.now();
+    if (name === state.lastSfx.name && now - state.lastSfx.time < CONFIG.SFX_HOLD_MS) return;
+    state.lastSfx = { name, time: now };
+    const fn = sfxSynths[name];
+    if (!fn) return;
+    resumeAudio();
+    fn(audio.ctx.currentTime + 0.01);
+    // 显示音效名
+    const el = document.getElementById('sfxName');
+    el.textContent = name.replace('_', ' ');
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 700);
+  }
+
+  // BGM/SFX 按钮
+  document.getElementById('btnBgm').addEventListener('click', function () {
+    initAudio();
+    if (audio.musicOn) stopBGM(); else startBGM();
+  });
+  document.getElementById('btnSfx').addEventListener('click', function () {
+    audio.sfxOn = !audio.sfxOn;
+    this.textContent = 'SFX ' + (audio.sfxOn ? 'ON' : 'OFF');
+    this.classList.toggle('on', audio.sfxOn);
+  });
+  // 任意点击初始化音频上下文(满足自动播放策略)
+  document.addEventListener('click', function handler() {
+    initAudio();
+    document.removeEventListener('click', handler);
+  });
+
+  // ============================================================
+  // SHADERS
+  // ============================================================
+  const noiseGLSL = `
+    vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+    vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+    vec4 permute(vec4 x) { return mod289(((x*34.0)+1.0)*x); }
+    vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+    float snoise(vec3 v) {
+      const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+      const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+      vec3 i  = floor(v + dot(v, C.yyy));
+      vec3 x0 = v - i + dot(i, C.xxx);
+      vec3 g = step(x0.yzx, x0.xyz);
+      vec3 l = 1.0 - g;
+      vec3 i1 = min(g.xyz, l.zxy);
+      vec3 i2 = max(g.xyz, l.zxy);
+      vec3 x1 = x0 - i1 + C.xxx;
+      vec3 x2 = x0 - i2 + C.yyy;
+      vec3 x3 = x0 - D.yyy;
+      i = mod289(i);
+      vec4 p = permute(permute(permute(
+               i.z + vec4(0.0, i1.z, i2.z, 1.0))
+             + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+             + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+      float n_ = 0.142857142857;
+      vec3 ns = n_ * D.wyz - D.xzx;
+      vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+      vec4 x_ = floor(j * ns.z);
+      vec4 y_ = floor(j - 7.0 * x_);
+      vec4 x = x_ * ns.x + ns.yyyy;
+      vec4 y = y_ * ns.x + ns.yyyy;
+      vec4 h = 1.0 - abs(x) - abs(y);
+      vec4 b0 = vec4(x.xy, y.xy);
+      vec4 b1 = vec4(x.zw, y.zw);
+      vec4 s0 = floor(b0)*2.0 + 1.0;
+      vec4 s1 = floor(b1)*2.0 + 1.0;
+      vec4 sh = -step(h, vec4(0.0));
+      vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+      vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+      vec3 p0 = vec3(a0.xy, h.x);
+      vec3 p1 = vec3(a0.zw, h.y);
+      vec3 p2 = vec3(a1.xy, h.z);
+      vec3 p3 = vec3(a1.zw, h.w);
+      vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+      p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+      vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+      m = m * m;
+      return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+    }
+  `;
+
+  // ---- 星球粒子(增强:单层噪声 + 闪烁 + 脉动 + 绽放/聚能,已按画质减配)----
+  const planetVertexShader = `
+    uniform float uTime;
+    uniform float uNoiseAmount;
+    uniform float uNoiseScale;
+    uniform float uBreathSpeed;
+    uniform float uSize;
+    uniform float uPixelRatio;
+    uniform float uZoomFactor;
+    uniform float uPulse;       // 心跳脉动
+    uniform float uBurst;       // 绽放(径向外扩)
+    uniform float uImplode;     // 聚能(向内)
+    uniform float uTwinkle;     // 闪烁强度
+
+    attribute vec3 aColor;
+    attribute float aRand;
+
+    varying vec3 vColor;
+    varying float vIntensity;
+
+    ${noiseGLSL}
+
+    void main() {
+      vColor = aColor;
+      vec3 dir = normalize(position);
+      vec3 pos = position;
+
+      // 噪声(单层,低端画质在 CPU 侧减配后已足够)
+      float n1 = snoise(dir * uNoiseScale + uTime * uBreathSpeed);
+      float disp = n1 * uNoiseAmount * (1.0 + aRand * 0.3);
+
+      // 绽放/聚能:沿径向位移
+      float burstDisp = uBurst * (1.0 + aRand) * 0.5;
+      float implodeDisp = -uImplode * (0.4 + aRand * 0.6) * 0.6;
+
+      // 心跳脉动:整体呼吸
+      float pulseScale = 1.0 + uPulse * sin(uTime * 1.3) * 0.03;
+
+      float radius = length(position);
+      vec3 p = (dir * (radius + disp + burstDisp + implodeDisp)) * pulseScale;
+      pos = p;
+
+      vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+      gl_Position = projectionMatrix * mvPosition;
+
+      float dist = length(mvPosition.xyz);
+      float sizeMult = 1.0 + uZoomFactor * 0.8 + uBurst * 0.5;
+      gl_PointSize = uSize * uPixelRatio * (300.0 / dist) * sizeMult;
+
+      // 闪烁(低端画质减少开销)
+      float tw = 1.0 + 0.3 * sin(uTime * (2.0 + aRand * 3.0) + aRand * 6.2831) * uTwinkle;
+      vIntensity = (0.7 + 0.3 * aRand + uZoomFactor * 0.5) * tw;
+    }
+  `;
+
+  const planetFragmentShader = `
+    uniform float uGlowStrength;
+    uniform float uGlowFalloff;
+    uniform float uZoomFactor;
+    uniform float uColorShift;   // 色彩跃迁(单指)
+
+    varying vec3 vColor;
+    varying float vIntensity;
+
+    vec3 hueShift(vec3 c, float amt) {
+      float cosA = cos(amt), sinA = sin(amt);
+      return vec3(
+        (0.299+0.701*cosA+0.168*sinA)*c.r + (0.587-0.587*cosA+0.330*sinA)*c.g + (0.114-0.114*cosA-0.497*sinA)*c.b,
+        (0.299-0.299*cosA-0.328*sinA)*c.r + (0.587+0.413*cosA+0.035*sinA)*c.g + (0.114-0.114*cosA+0.292*sinA)*c.b,
+        (0.299-0.299*cosA+1.250*sinA)*c.r + (0.587-0.587*cosA-1.050*sinA)*c.g + (0.114+0.886*cosA-0.203*sinA)*c.b
+      );
+    }
+
+    void main() {
+      vec2 uv = gl_PointCoord - 0.5;
+      float r = length(uv) * 2.0;
+      float glow = exp(-uGlowFalloff * r * r) * uGlowStrength;
+      float core = smoothstep(0.4, 0.0, r) * 1.5;
+      float alpha = clamp((glow + core) * vIntensity, 0.0, 1.5);
+
+      vec3 col = hueShift(vColor, uColorShift);
+      vec3 finalColor = col * (1.0 + uZoomFactor * 0.6);
+      finalColor += vec3(1.0, 0.9, 0.7) * core * 0.8;
+      gl_FragColor = vec4(finalColor, alpha);
+    }
+  `;
+
+  // ---- 光环(增强:波动开合)----
+  const ringVertexShader = `
+    uniform float uTime;
+    uniform float uSize;
+    uniform float uPixelRatio;
+    uniform float uZoomFactor;
+    uniform float uSpeed;
+    uniform float uRadius;
+    uniform float uWave;    // 波动
+    uniform float uOpen;    // 开合
+
+    attribute vec3 aColor;
+    attribute float aAngle;
+    attribute float aRadialOffset;
+    attribute float aRand;
+    attribute float aYOffset;
+
+    varying vec3 vColor;
+    varying float vIntensity;
+
+    void main() {
+      vColor = aColor;
+      float angle = aAngle + uTime * uSpeed;
+      float r = uRadius + aRadialOffset;
+      float openFactor = 1.0 + uOpen * 0.12 * (0.5 + aRand);
+      r *= openFactor;
+
+      // 波动:沿环上下起伏,如水面
+      float w = sin(angle * 5.0 + uTime * 2.2) * uWave * 0.18;
+      vec3 pos = vec3(cos(angle) * r, aYOffset * 0.1 + w, sin(angle) * r);
+
+      vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+      gl_Position = projectionMatrix * mvPosition;
+      float dist = length(mvPosition.xyz);
+      float sizeMult = 1.0 + uZoomFactor * 0.5;
+      gl_PointSize = uSize * uPixelRatio * (300.0 / dist) * sizeMult;
+      vIntensity = 0.6 + 0.4 * aRand;
+    }
+  `;
+
+  const ringFragmentShader = `
+    uniform float uGlowStrength;
+    uniform float uGlowFalloff;
+    uniform float uZoomFactor;
+
+    varying vec3 vColor;
+    varying float vIntensity;
+
+    void main() {
+      vec2 uv = gl_PointCoord - 0.5;
+      float r = length(uv) * 2.0;
+      float glow = exp(-uGlowFalloff * r * r) * uGlowStrength * 1.2;
+      float core = smoothstep(0.3, 0.0, r);
+      float alpha = clamp((glow + core) * vIntensity, 0.0, 2.0);
+      vec3 finalColor = vColor + vec3(1.0) * core * 0.9;
+      finalColor *= (1.0 + uZoomFactor * 0.3);
+      gl_FragColor = vec4(finalColor, alpha);
+    }
+  `;
+
+  // ---- 大气层壳粒子(半透明外晕)----
+  const auraVertexShader = `
+    uniform float uTime;
+    uniform float uSize;
+    uniform float uPixelRatio;
+    uniform float uPulse;
+    uniform float uColorShift;
+    attribute float aRand;
+    attribute vec3 aColor;
+    varying vec3 vColor;
+    varying float vAlpha;
+
+    void main() {
+      vColor = aColor;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      float dist = length(mv.xyz);
+      gl_PointSize = uSize * uPixelRatio * (280.0 / dist);
+      float tw = 0.6 + 0.4 * sin(uTime * (1.5 + aRand) + aRand * 6.2831);
+      vAlpha = tw * (0.5 + 0.5 * uPulse);
+    }
+  `;
+  const auraFragmentShader = `
+    uniform float uGlowFalloff;
+    varying vec3 vColor;
+    varying float vAlpha;
+    void main() {
+      vec2 uv = gl_PointCoord - 0.5;
+      float r = length(uv) * 2.0;
+      float glow = exp(-uGlowFalloff * r * r) * 0.9;
+      gl_FragColor = vec4(vColor, clamp(glow * vAlpha, 0.0, 0.45));
+    }
+  `;
+
+  // ============================================================
+  // INIT THREE.JS
+  // ============================================================
+  function initThree() {
+    state.scene = new THREE.Scene();
+    state.clock = new THREE.Clock();
+    state.scene.background = createDeepSpaceTexture();
+
+    state.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+    state.camera.position.set(0, 0.5, CONFIG.CAMERA_START_DIST);
+    state.camera.lookAt(0, 0, 0);
+
+    state.renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('webgl-canvas'), antialias: CONFIG.QUALITY !== 'low', alpha: false, powerPreference: 'high-performance' });
+    state.renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUAL.DPR));
+    state.renderer.setSize(window.innerWidth, window.innerHeight);
+    state.renderer.setClearColor(0x05050f, 1);
+
+    window.addEventListener('resize', onWindowResize);
+  }
+
+  function onWindowResize() {
+    state.camera.aspect = window.innerWidth / window.innerHeight;
+    state.camera.updateProjectionMatrix();
+    state.renderer.setSize(window.innerWidth, window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio, QUAL.DPR);
+    if (state.planetUniforms) state.planetUniforms.uPixelRatio.value = dpr;
+    if (state.ringInnerUniforms) state.ringInnerUniforms.uPixelRatio.value = dpr;
+    if (state.ringOuterUniforms) state.ringOuterUniforms.uPixelRatio.value = dpr;
+    if (state.auraUniforms) state.auraUniforms.uPixelRatio.value = dpr;
+  }
+
+  // 深空渐变背景(程序化 CanvasTexture,带星云斑驳)
+  function createDeepSpaceTexture() {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 512;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, c.height);
+    grad.addColorStop(0, '#070718');
+    grad.addColorStop(0.5, '#0a0a26');
+    grad.addColorStop(1, '#030309');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, c.width, c.height);
+    // 星云斑驳(半透明径向渐变,不干扰 WebGL 前景)
+    const blobs = [[0.25,0.3,0.42,120,90,200,0.14],[0.72,0.25,0.38,180,110,220,0.1],[0.5,0.75,0.5,90,60,160,0.08],[0.15,0.8,0.35,200,120,90,0.07]];
+    blobs.forEach(([bx,by,br,r,gc,b,aa]) => {
+      const rg = g.createRadialGradient(bx*c.width, by*c.height, 0, bx*c.width, by*c.height, br*c.width);
+      rg.addColorStop(0, `rgba(${r},${gc},${b},${aa})`);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg;
+      g.fillRect(0, 0, c.width, c.height);
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  // ============================================================
+  // INIT PARTICLES
+  // ============================================================
+  function initParticles() {
+    createPlanetParticles();
+    createRingParticles();
+    createAura();
+    // LOW 精简模式:跳过星云/星流,省 CPU/GPU
+    if (!QUAL.LITE) {
+      createNebula();
+      createStarStreak();
+    }
+    state.starField = createStarField();
+    state.scene.add(state.starField);
+  }
+
+  function createPlanetParticles() {
+    const count = CONFIG.PARTICLE_COUNT;
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const rands = new Float32Array(count);
+
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const r = CONFIG.PLANET_RADIUS * (0.85 + Math.random() * 0.15);
+      positions[i3]     = r * Math.sin(phi) * Math.cos(theta);
+      positions[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      positions[i3 + 2] = r * Math.cos(phi);
+
+      const t = Math.random();
+      const coreColor = new THREE.Color(0xff9933);
+      const hotColor = new THREE.Color(0xffdd88);
+      const deepColor = new THREE.Color(0xff5500);
+      let col;
+      if (t < 0.4) col = coreColor.clone().lerp(hotColor, Math.random() * 0.5);
+      else if (t < 0.8) col = coreColor.clone().lerp(deepColor, Math.random() * 0.3);
+      else col = hotColor.clone();
+      const variation = 0.85 + Math.random() * 0.3;
+      colors[i3] = col.r * variation;
+      colors[i3 + 1] = col.g * variation;
+      colors[i3 + 2] = col.b * variation;
+      rands[i] = Math.random();
+    }
+
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('aRand', new THREE.BufferAttribute(rands, 1));
+
+    state.planetUniforms = {
+      uTime: { value: 0 },
+      uNoiseAmount: { value: CONFIG.PLANET_NOISE_AMOUNT },
+      uNoiseScale: { value: CONFIG.PLANET_NOISE_SCALE },
+      uBreathSpeed: { value: CONFIG.PLANET_BREATH_SPEED },
+      uSize: { value: CONFIG.PARTICLE_SIZE_PLANET * 100 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+      uGlowStrength: { value: CONFIG.GLOW_STRENGTH },
+      uGlowFalloff: { value: CONFIG.GLOW_FALLOFF },
+      uZoomFactor: { value: 0 },
+      uPulse: { value: 0 },
+      uBurst: { value: 0 },
+      uImplode: { value: 0 },
+      uTwinkle: { value: 1 },
+      uColorShift: { value: 0 },
+    };
+
+    const material = new THREE.ShaderMaterial({
+      uniforms: state.planetUniforms,
+      vertexShader: planetVertexShader,
+      fragmentShader: planetFragmentShader,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    state.planetPoints = new THREE.Points(geometry, material);
+    state.scene.add(state.planetPoints);
+  }
+
+  function createRingParticles() {
+    state.ringInnerPoints = createRing(CONFIG.RING_INNER_COUNT, CONFIG.RING_INNER_RADIUS, CONFIG.RING_INNER_WIDTH, CONFIG.RING_INNER_SPEED, 0xffffff);
+    state.ringInnerPoints.rotation.x = Math.PI * 0.42;
+    state.scene.add(state.ringInnerPoints);
+    state.ringInnerUniforms = state.ringInnerPoints.material.uniforms;
+    state.ringInnerUniforms.uWave = { value: 0 };
+    state.ringInnerUniforms.uOpen = { value: 0 };
+
+    state.ringOuterPoints = createRing(CONFIG.RING_OUTER_COUNT, CONFIG.RING_OUTER_RADIUS, CONFIG.RING_OUTER_WIDTH, CONFIG.RING_OUTER_SPEED, 0xfff0d0);
+    state.ringOuterPoints.rotation.x = -Math.PI * 0.38;
+    state.scene.add(state.ringOuterPoints);
+    state.ringOuterUniforms = state.ringOuterPoints.material.uniforms;
+    state.ringOuterUniforms.uWave = { value: 0 };
+    state.ringOuterUniforms.uOpen = { value: 0 };
+  }
+
+  function createRing(count, radius, width, speed, colorHex) {
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const angles = new Float32Array(count);
+    const radialOffsets = new Float32Array(count);
+    const rands = new Float32Array(count);
+    const yOffsets = new Float32Array(count);
+    const baseColor = new THREE.Color(colorHex);
+
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const angle = Math.random() * Math.PI * 2;
+      angles[i] = angle;
+      const offset = (Math.random() - 0.5) * width;
+      radialOffsets[i] = offset;
+      const r = radius + offset;
+      positions[i3] = Math.cos(angle) * r;
+      positions[i3 + 1] = (Math.random() - 0.5) * 0.05;
+      positions[i3 + 2] = Math.sin(angle) * r;
+      const variation = 0.7 + Math.random() * 0.6;
+      colors[i3] = baseColor.r * variation;
+      colors[i3 + 1] = baseColor.g * variation;
+      colors[i3 + 2] = baseColor.b * variation;
+      rands[i] = Math.random();
+      yOffsets[i] = (Math.random() - 0.5) * 0.3;
+    }
+
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('aAngle', new THREE.BufferAttribute(angles, 1));
+    geometry.setAttribute('aRadialOffset', new THREE.BufferAttribute(radialOffsets, 1));
+    geometry.setAttribute('aRand', new THREE.BufferAttribute(rands, 1));
+    geometry.setAttribute('aYOffset', new THREE.BufferAttribute(yOffsets, 1));
+
+    const uniforms = {
+      uTime: { value: 0 },
+      uSize: { value: CONFIG.PARTICLE_SIZE_RING * 100 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+      uGlowStrength: { value: CONFIG.GLOW_STRENGTH },
+      uGlowFalloff: { value: CONFIG.GLOW_FALLOFF },
+      uZoomFactor: { value: 0 },
+      uSpeed: { value: speed },
+      uRadius: { value: radius },
+      uWave: { value: 0 },
+      uOpen: { value: 0 },
+    };
+    const material = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: ringVertexShader,
+      fragmentShader: ringFragmentShader,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    return new THREE.Points(geometry, material);
+  }
+
+  // 大气层壳(半透明外晕,随心跳呼吸)
+  function createAura() {
+    const count = CONFIG.AURA_COUNT;
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const rands = new Float32Array(count);
+    const cA = new THREE.Color(0x8b93ff), cB = new THREE.Color(0xffd740);
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const r = 2.25 + Math.random() * 0.7;
+      positions[i3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      positions[i3 + 2] = r * Math.cos(phi);
+      const c = cA.clone().lerp(cB, Math.random());
+      colors[i3] = c.r; colors[i3 + 1] = c.g; colors[i3 + 2] = c.b;
+      rands[i] = Math.random();
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('aRand', new THREE.BufferAttribute(rands, 1));
+    state.auraUniforms = {
+      uTime: { value: 0 },
+      uSize: { value: 0.14 * 100 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+      uGlowFalloff: { value: 1.6 },
+      uPulse: { value: 0 },
+      uColorShift: { value: 0 },
+    };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: state.auraUniforms,
+      vertexShader: auraVertexShader,
+      fragmentShader: auraFragmentShader,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    state.auraPoints = new THREE.Points(geometry, mat);
+    state.scene.add(state.auraPoints);
+  }
+
+  function createStarField() {
+    const count = 2000;
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const r = 30 + Math.random() * 40;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      positions[i3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      positions[i3 + 2] = r * Math.cos(phi);
+      const c = 0.5 + Math.random() * 0.5;
+      colors[i3] = c; colors[i3 + 1] = c * 0.95; colors[i3 + 2] = c * 0.9;
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const material = new THREE.PointsMaterial({
+      size: 0.1, vertexColors: true, transparent: true, opacity: 0.7,
+      sizeAttenuation: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    return new THREE.Points(geometry, material);
+  }
+
+  // 星云粒子团(近景彩色星云,缓慢旋转,打破单调)
+  function createNebula() {
+    const geometry = new THREE.BufferGeometry();
+    const count = 3500;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const palette = [new THREE.Color(0x4433ff), new THREE.Color(0xff3366), new THREE.Color(0x33ffcc), new THREE.Color(0xff8833)];
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      // 集中在两个大团
+      const cx = (Math.random() < 0.5 ? 1 : -1) * (Math.random() * 14 + 6);
+      const cy = (Math.random() - 0.5) * 14;
+      const cz = (Math.random() - 0.5) * 20;
+      const spread = 5 + Math.random() * 3;
+      positions[i3] = cx + (Math.random() - 0.5) * spread;
+      positions[i3 + 1] = cy + (Math.random() - 0.5) * spread;
+      positions[i3 + 2] = cz + (Math.random() - 0.5) * spread;
+      const c = palette[Math.floor(Math.random() * palette.length)];
+      colors[i3] = c.r; colors[i3 + 1] = c.g; colors[i3 + 2] = c.b;
+      sizes[i] = 0.5 + Math.random() * 1.2;
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+    const mat = new THREE.PointsMaterial({
+      size: 0.9, vertexColors: true, transparent: true, opacity: 0.14,
+      sizeAttenuation: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    state.nebula = new THREE.Points(geometry, mat);
+    state.scene.add(state.nebula);
+  }
+
+  // 星际穿越星流(镜头快速旋转/推进时,前方星星拉成线条)
+  function createStarStreak() {
+    const geometry = new THREE.BufferGeometry();
+    const count = 1400;
+    const positions = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 3 + Math.random() * 26;
+      positions[i3] = Math.cos(angle) * radius;
+      positions[i3 + 1] = (Math.random() - 0.5) * 26;
+      positions[i3 + 2] = (Math.random() - 0.5) * 26;
+      sizes[i] = 0.3 + Math.random() * 1.4;
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+    const mat = new THREE.PointsMaterial({
+      size: 0.16, color: 0xccd0ff, transparent: true, opacity: 0.5,
+      sizeAttenuation: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    state.starStreak = new THREE.Points(geometry, mat);
+    state.scene.add(state.starStreak);
+  }
+
+  // ============================================================
+  // MEDIAPIPE HAND TRACKING (双手)
+  // ============================================================
+  async function initMediaPipe() {
+    state.video = document.getElementById('webcam-video');
+    try {
+      const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/wasm');
+      state.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+          delegate: 'CPU',   // 弱 GPU 上 GPU 推理更易卡死/白屏;CPU 稳定
+        },
+        runningMode: 'VIDEO',
+        numHands: 2,
+      });
+      await startWebcam();
+      updateLoadProgress(100);
+      hideLoading();
+    } catch (err) {
+      console.error('MediaPipe init failed:', err);
+      document.getElementById('status-text').textContent = 'HAND TRACKING UNAVAILABLE — AUTO MODE';
+      updateLoadProgress(100);
+      hideLoading();
+    }
+  }
+
+  async function startWebcam() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },   // 320x240,推理量减 4 倍
+      });
+      state.video.srcObject = stream;
+      await state.video.play();
+    } catch (err) {
+      console.error('Webcam access denied:', err);
+      throw err;
+    }
+  }
+
+  // 手势检测降频:每 HAND_SKIP 帧才推理一次(弱机省 CPU;手势是慢动作,~8fps 足够)
+  let handFrame = 0;
+  function detectHand() {
+    if (!state.handLandmarker || !state.video || state.video.readyState < 2) return;
+    if (++handFrame % 4 !== 0) return;
+    const now = performance.now();
+    if (state.video.currentTime === state.lastVideoTime) return;
+    state.lastVideoTime = state.video.currentTime;
+    let results;
+    try { results = state.handLandmarker.detectForVideo(state.video, now); } catch (e) { return; }
+
+    const seen = [];
+    if (results.landmarks) {
+      for (let i = 0; i < results.landmarks.length && i < 2; i++) {
+        const lm = results.landmarks[i];
+        const handedness = (results.handedness && results.handedness[i] && results.handedness[i][0] && results.handedness[i][0].categoryName === 'Left');
+        const slot = handedness ? 1 : 0;   // 习惯:视频里右手→slot0(主控)
+        seen.push(slot);
+        processHand(lm, slot);
+      }
+    }
+    for (let k = 0; k < 2; k++) {
+      if (!seen.includes(k)) {
+        if (state.hands[k].detected) state.hands[k].detected = false;
+        state.hands[k].gesture = 'NONE';
+      }
+    }
+
+    const anyDetected = seen.length > 0;
+    if (anyDetected && !state.handDetected) setHandDetected(true);
+    if (!anyDetected && state.handDetected) setHandDetected(false);
+    evaluateCombos();
+    syncHandHUD();
+  }
+
+  function distance3D(a, b) {
+    const dx = a.x - b.x, dy = a.y - b.y, dz = (a.z || 0) - (b.z || 0);
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
+  // 逐指识别:返回 [thumb, index, middle, ring, pinky] 伸出标记
+  function detectFingers(lm) {
+    const W = lm[0], TIP = [4, 8, 12, 16, 20], PIP = [3, 6, 10, 14, 18], MCP = [2, 5, 9, 13, 17];
+    const out = [];
+    for (let f = 0; f < 5; f++) {
+      if (f === 0) {
+        // 拇指:比较指尖到小指根 vs 拇指根到小指根(横向量)
+        const a = distance3D(lm[TIP[0]], lm[17]);
+        const b = distance3D(lm[5], lm[17]);
+        out.push(a > b * 0.7);
+      } else {
+        const a = distance3D(lm[TIP[f]], lm[MCP[f]]);
+        const b = distance3D(lm[PIP[f]], lm[MCP[f]]);
+        out.push(a > b * 1.5);
+      }
+    }
+    return out;
+  }
+
+  // 根据手指数组合判定手势
+  function classifyGesture(fingers, lm) {
+    const [th, idx, mid, ring, pin] = fingers;
+    const extendCount = idx + mid + ring + pin;      // 除拇指外伸出数
+    // OK:拇指伸出 + 其余中食指圈起(拇指尖与食指尖接近)且中/无名/小指伸出
+    const okDist = lm ? distance3D(lm[4], lm[8]) : 99;
+    if (th && !idx && mid && ring && pin && okDist < 0.06) return 'OK';
+    if (th && !idx && mid && ring && pin) return 'OK';   // 兼容距离略大
+    if (extendCount === 0) return 'FIST';
+    if (extendCount === 4) return 'PALM';
+    if (idx && !mid && !ring && !pin) return 'POINT';
+    if (idx && mid && !ring && !pin) return 'PEACE';
+    if (idx && mid && ring && !pin) return 'THREE';
+    return 'HAND';
+  }
+
+  function processHand(lm, slot) {
+    const h = state.hands[slot];
+    h.detected = true;
+
+    // 平滑位置(镜头坐标归一化)
+    const handX = 0.5 - lm[0].x;
+    const handY = 0.5 - lm[0].y;
+    const handZ = 1.0 - lm[0].z * 2;
+    h.px = h.x; h.pz = h.z;
+    h.x += (handX - h.x) * CONFIG.HAND_SMOOTHING;
+    h.y += (handY - h.y) * CONFIG.HAND_SMOOTHING;
+    h.z += (handZ - h.z) * CONFIG.HAND_SMOOTHING;
+    h.velZ = h.z - h.pz;
+
+    const fingers = detectFingers(lm);
+    h.fingers = fingers;
+    const g = classifyGesture(fingers, lm);
+    // 触发 SFX(手势变化时)
+    if (g !== h.gesture && sfxSynths[g]) playSfx(g);
+    h.gesture = g;
+
+    // 主控手(slot0):控制相机环绕 + 推进/返回
+    if (slot === 0) {
+      state.targetYaw = h.x * CONFIG.ROTATION_SENSITIVITY * Math.PI;
+      state.targetPitch = h.y * CONFIG.ROTATION_SENSITIVITY * 0.6;
+      state.targetPitch = Math.max(-Math.PI * 0.4, Math.min(Math.PI * 0.4, state.targetPitch));
+      // 前推/后拉(掌心朝向镜头 z 变化)
+      if (g === 'PALM' && h.velZ > 0.003) state.targetDistance -= CONFIG.ZOOM_SPEED * h.velZ * 50;
+      else if (g === 'FIST' && h.velZ < -0.003) state.targetDistance -= CONFIG.ZOOM_SPEED * h.velZ * 50;
+      state.targetDistance = Math.max(CONFIG.CAMERA_MIN_DIST, Math.min(CONFIG.CAMERA_MAX_DIST, state.targetDistance));
+    }
+  }
+
+  // 双手组合手势 → 特效 + 音效
+  function evaluateCombos() {
+    const L = state.hands[0].gesture, R = state.hands[1].gesture;
+    const fx = state.fx;
+
+    // 双掌 → 绽放
+    if (L === 'PALM' && R === 'PALM') {
+      fx.burst = Math.min(fx.burst + 0.25, 1.2);
+      playSfx('BOTH_PALM');
+    }
+    // 双拳 → 聚能
+    else if (L === 'FIST' && R === 'FIST') {
+      fx.implode = Math.min(fx.implode + 0.3, 1.4);
+      playSfx('BOTH_FIST');
+    }
+    // 一掌一拳 → 旋转加速
+    else if ((L === 'PALM' && R === 'FIST') || (L === 'FIST' && R === 'PALM')) {
+      fx.spinBoost = Math.min(fx.spinBoost + 0.06, 0.5);
+    }
+    // 比耶(任一) → 光环波动加速
+    if (L === 'PEACE' || R === 'PEACE') {
+      fx.ringWave = Math.min(fx.ringWave + 0.08, 1.2);
+    }
+    // OK(任一) → 心跳脉动
+    if (L === 'OK' || R === 'OK') {
+      fx.pulse = Math.min(fx.pulse + 0.05, 1.0);
+    }
+    // 单指(任一) → 色彩跃迁
+    if (L === 'POINT' || R === 'POINT') {
+      fx.colorShift = Math.min(fx.colorShift + 0.02, 1.6);
+    }
+
+    // 拍手检测:两手都检测到且水平距离突然很小时
+    if (state.hands[0].detected && state.hands[1].detected) {
+      const d = Math.abs(state.hands[0].x - state.hands[1].x) + Math.abs(state.hands[0].y - state.hands[1].y);
+      if (d < 0.12) {
+        fx.burst = Math.min(fx.burst + 0.5, 1.5);
+        playSfx('CLAP');
+      }
+    }
+  }
+
+  function setHandDetected(detected) {
+    state.handDetected = detected;
+    const panel = document.getElementById('status-panel');
+    const text = document.getElementById('status-text');
+    if (detected) {
+      panel.classList.add('active');
+      text.textContent = 'HAND DETECTED — TRACKING';
+    } else {
+      panel.classList.remove('active');
+      text.textContent = 'SCANNING FOR BIO-SIGNAL…';
+      state.hands[0].gesture = 'NONE';
+      state.hands[1].gesture = 'NONE';
+    }
+  }
+
+  function syncHandHUD() {
+    document.getElementById('gesture-l').textContent = state.hands[0].detected ? state.hands[0].gesture : '—';
+    document.getElementById('gesture-r').textContent = state.hands[1].detected ? state.hands[1].gesture : '—';
+  }
+
+  // ============================================================
+  // ANIMATION
+  // ============================================================
+  let lastRenderT = 0;
+  function animate() {
+    requestAnimationFrame(animate);
+    const elapsed = state.clock.getElapsedTime();
+    const delta = state.clock.getDelta() || 0.016;
+
+    // 渲染降到 30fps 上限(省 GPU;星球动画依然平滑)
+    const now = performance.now();
+    if (now - lastRenderT < 33) return;
+    lastRenderT = now;
+
+    detectHand();
+
+    state.currentYaw += (state.targetYaw - state.currentYaw) * CONFIG.ROTATION_DAMPING;
+    state.currentPitch += (state.targetPitch - state.currentPitch) * CONFIG.ROTATION_DAMPING;
+    state.currentDistance += (state.targetDistance - state.currentDistance) * CONFIG.ZOOM_DAMPING;
+
+    // 自动环绕(无手时)+ 手势旋转加速
+    if (!state.handDetected) {
+      state.autoRotateAngle += 0.002;
+      state.targetYaw = state.autoRotateAngle;
+      state.targetPitch = Math.sin(state.autoRotateAngle * 0.7) * 0.15;
+    } else {
+      state.autoRotateAngle = state.currentYaw;
+    }
+
+    const camX = Math.sin(state.currentYaw) * Math.cos(state.currentPitch) * state.currentDistance;
+    const camY = Math.sin(state.currentPitch) * state.currentDistance;
+    const camZ = Math.cos(state.currentYaw) * Math.cos(state.currentPitch) * state.currentDistance;
+    state.camera.position.set(camX, camY, camZ);
+    state.camera.lookAt(0, 0, 0);
+
+    const zoomFactor = 1.0 - (state.currentDistance - CONFIG.CAMERA_MIN_DIST) / (CONFIG.CAMERA_MAX_DIST - CONFIG.CAMERA_MIN_DIST);
+
+    // 特效参数衰减
+    const f = state.fx;
+    f.burst *= 0.97; f.implode *= 0.97; f.spinBoost *= 0.985;
+    f.pulse *= 0.99; f.colorShift *= 0.98; f.ringWave *= 0.975; f.streakBoost *= 0.98;
+
+    // 自转速度(手势加速)
+    state.spinSpeed += (0.05 + f.spinBoost * 2.5 - state.spinSpeed) * 0.05;
+
+    if (state.planetPoints) {
+      state.planetPoints.rotation.y = elapsed * state.spinSpeed;
+      const u = state.planetUniforms;
+      u.uTime.value = elapsed;
+      u.uZoomFactor.value = zoomFactor;
+      u.uBurst.value = f.burst;
+      u.uImplode.value = f.implode;
+      u.uPulse.value = f.pulse;
+      u.uTwinkle.value = 1 + f.pulse * 0.5;
+      u.uColorShift.value = f.colorShift * 0.4;
+    }
+    if (state.auraUniforms) {
+      state.auraUniforms.uTime.value = elapsed;
+      state.auraUniforms.uPulse.value = f.pulse;
+    }
+    if (state.ringInnerUniforms) {
+      state.ringInnerUniforms.uTime.value = elapsed;
+      state.ringInnerUniforms.uZoomFactor.value = zoomFactor;
+      state.ringInnerUniforms.uWave.value = f.ringWave;
+      state.ringInnerUniforms.uOpen.value = f.burst;
+      state.ringInnerPoints.rotation.z += f.spinBoost * delta;
+    }
+    if (state.ringOuterUniforms) {
+      state.ringOuterUniforms.uTime.value = elapsed;
+      state.ringOuterUniforms.uZoomFactor.value = zoomFactor;
+      state.ringOuterUniforms.uWave.value = f.ringWave * 0.7;
+      state.ringOuterUniforms.uOpen.value = f.burst;
+      state.ringOuterPoints.rotation.z -= f.spinBoost * delta * 0.7;
+    }
+
+    // 星云缓慢旋转
+    if (state.nebula) {
+      state.nebula.rotation.y = elapsed * 0.008;
+      state.nebula.rotation.x = Math.sin(elapsed * 0.005) * 0.06;
+      state.nebula.material.opacity = 0.14 + f.pulse * 0.06;
+    }
+    // 星流:随旋转角速度拉丝(角速度大时星星拉成长条,有曲速感)
+    if (state.starStreak) {
+      state.starStreak.rotation.y = elapsed * state.spinSpeed * 0.5;
+      const angVel = Math.abs(state.currentYaw - state.prevYaw) / Math.max(delta, 0.001);
+      state.prevYaw = state.currentYaw;
+      const spd = angVel + f.spinBoost * 4;
+      state.starStreak.material.opacity = Math.min(0.15 + spd * 1.4, 0.7);
+      state.starStreak.material.size = 0.14 + spd * 0.6;
+    }
+    if (state.starField) state.starField.rotation.y = elapsed * 0.004;
+
+    state.renderer.render(state.scene, state.camera);
+    updateHUD(zoomFactor);
+    updateFPS();
+  }
+
+  function updateHUD(zoomFactor) {
+    document.getElementById('dist-val').textContent = state.currentDistance.toFixed(2) + ' AU';
+  }
+
+  function updateFPS() {
+    state.fpsFrames++;
+    const now = performance.now();
+    if (now - state.fpsLastTime >= 1000) {
+      document.getElementById('fps-val').textContent = state.fpsFrames;
+      state.fpsFrames = 0;
+      state.fpsLastTime = now;
+    }
+  }
+
+  // ============================================================
+  // UTIL & BOOTSTRAP
+  // ============================================================
+  function updateLoadProgress(pct) {
+    const fill = document.getElementById('load-fill');
+    if (fill) fill.style.width = pct + '%';
+  }
+  function hideLoading() {
+    const loading = document.getElementById('loading');
+    if (loading) {
+      setTimeout(() => {
+        loading.style.opacity = '0';
+        setTimeout(() => { loading.style.display = 'none'; }, 1000);
+      }, 300);
+    }
+  }
+
+  // 手动切换画质:重建粒子,即时生效
+  const QUAL_ORDER = ['low', 'medium', 'high'];
+  function setQuality(q) {
+    if (!CFG[q]) return;
+    QUAL = CFG[q];
+    CONFIG.QUALITY = q;
+    CONFIG.PARTICLE_COUNT = QUAL.PARTICLE_COUNT;
+    CONFIG.RING_INNER_COUNT = QUAL.RING_INNER_COUNT;
+    CONFIG.RING_OUTER_COUNT = QUAL.RING_OUTER_COUNT;
+    CONFIG.AURA_COUNT = QUAL.AURA_COUNT;
+    try { localStorage.setItem('particle-qual', q); } catch (e) {}
+
+    // 释放旧粒子
+    [state.planetPoints, state.ringInnerPoints, state.ringOuterPoints, state.auraPoints].forEach(function (p) {
+      if (p) { p.geometry.dispose(); p.material.dispose(); state.scene.remove(p); }
+    });
+    // 重建
+    createPlanetParticles(); createRingParticles(); createAura();
+    // 更新 DPR 与 HUD
+    const dpr = Math.min(window.devicePixelRatio, QUAL.DPR);
+    state.renderer.setPixelRatio(dpr);
+    if (state.planetUniforms) state.planetUniforms.uPixelRatio.value = dpr;
+    if (state.ringInnerUniforms) state.ringInnerUniforms.uPixelRatio.value = dpr;
+    if (state.ringOuterUniforms) state.ringOuterUniforms.uPixelRatio.value = dpr;
+    if (state.auraUniforms) state.auraUniforms.uPixelRatio.value = dpr;
+    const qv = document.getElementById('qval'); if (qv) qv.textContent = q.toUpperCase();
+    const bq = document.getElementById('btnQual'); if (bq) bq.textContent = 'Q: ' + q.toUpperCase();
+  }
+  document.getElementById('btnQual').addEventListener('click', function () {
+    setQuality(QUAL_ORDER[(QUAL_ORDER.indexOf(CONFIG.QUALITY) + 1) % QUAL_ORDER.length]);
+  });
+
+  function bootstrap() {
+    const q = document.getElementById('qval');
+    if (q) q.textContent = CONFIG.QUALITY.toUpperCase();
+    const bq = document.getElementById('btnQual');
+    if (bq) bq.textContent = 'Q: ' + CONFIG.QUALITY.toUpperCase();
+    updateLoadProgress(10);
+    initThree();
+    updateLoadProgress(40);
+    initParticles();
+    updateLoadProgress(60);
+    animate();
+    initMediaPipe();
+
+    // 兜底:模型下载超时(15s)强制进入自动漫游,避免加载界面卡住
+    setTimeout(function () {
+      const loading = document.getElementById('loading');
+      if (loading && loading.style.display !== 'none') {
+        document.getElementById('status-text').textContent = 'TRACKING UNAVAILABLE — AUTO MODE';
+        updateLoadProgress(100);
+        hideLoading();
+      }
+    }, 15000);
+  }
+  bootstrap();
+</script>
+</body>
+</html>

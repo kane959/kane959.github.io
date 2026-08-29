@@ -1,0 +1,6 @@
+.netlify/
+**/.trae/
+*.py
+*.md
+*.txt
+飞机大战/server.js
