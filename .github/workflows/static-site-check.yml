@@ -1,17 +1,18 @@
-name: static-site-check
+name: Static site check
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  local-links:
+  links:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Check local site references
-        run: python3 scripts/check-links.py
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v6
+        with:
+          python-version: '3.x'
+      - run: python scripts/check-links.py
